@@ -254,7 +254,15 @@ object JmApi {
     }
 
     suspend fun album(id: String): JSONObject = call("album", mapOf("id" to id))
-    suspend fun chapter(id: String): JSONObject = call("chapter", mapOf("id" to id))
+    suspend fun chapter(id: String): JSONObject {
+        bootstrap()
+        val (host, chapter) = loadReadableChapter(listOf(apiHost) + Lines.orderedApiHosts()) { candidate ->
+            request("GET", "chapter", mapOf("id" to id), null, skipBootstrap = true, host = candidate)
+        }
+        apiHost = host
+        Lines.preferredApi = host
+        return chapter
+    }
 
     suspend fun comments(id: String, page: Int, pageSize: Int = 10): JmCommentPage =
         JmCommentPage.parse(call("forum", mapOf("mode" to "manhua", "aid" to id,
