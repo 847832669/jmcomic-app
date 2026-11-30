@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 let accentPink = Color(red: 1.0, green: 0.18, blue: 0.533)
 let accentBlue = Color(red: 0.0, green: 0.569, blue: 1.0)
@@ -1295,6 +1296,7 @@ struct DetailView: View {
     @State private var cloudFav: Bool = false
     @State private var favBusy = false
     @State private var tagsExpanded = false
+    @State private var idCopied = false
     /// The reader is presented as a full-screen cover, NOT pushed onto the
     /// navigation stack: on iOS 27.3 pushing it from a deep stack left the
     /// stack's visual order one step behind (the reader ran underneath the
@@ -1321,8 +1323,27 @@ struct DetailView: View {
                         if !d.authors.isEmpty {
                             authorRow(d)
                         }
-                        Text(metaLine(d)).font(.caption).foregroundColor(.secondary)
-                            .padding(.horizontal, 16).padding(.top, 5)
+                        HStack(spacing: 5) {
+                            Button {
+                                UIPasteboard.general.string = d.id
+                                withAnimation { idCopied = true }
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                                    withAnimation { idCopied = false }
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text("ID \(d.id)")
+                                    Image(systemName: idCopied ? "checkmark" : "doc.on.doc")
+                                        .font(.system(size: 9))
+                                    if idCopied { Text("已复制") }
+                                }
+                                .font(.caption).foregroundColor(accentPink)
+                            }
+                            .buttonStyle(.plain)
+                            Text("· \(metaLine(d))").font(.caption).foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 16).padding(.top, 5)
                         if !d.tags.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 FlowChips(items: tagsExpanded ? d.tags : Array(d.tags.prefix(8)),
@@ -1339,6 +1360,7 @@ struct DetailView: View {
                         }
                         readButton(d)
                         downloadButton(d)
+                        commentsEntry(d)
                         chapterList(d)
                         if !d.description.isEmpty {
                             Text(d.description).font(.subheadline).foregroundColor(.secondary)
@@ -1522,6 +1544,26 @@ struct DetailView: View {
             }
             .padding(.horizontal, 16).padding(.top, 10)
         }
+    }
+
+    /// Comment section entry; the comments themselves load only on entry
+    /// (no prefetch from the detail page).
+    private func commentsEntry(_ d: AlbumDetail) -> some View {
+        NavigationLink {
+            CommentsView(albumId: d.id)
+        } label: {
+            HStack {
+                Label("评论", systemImage: "text.bubble")
+                    .font(.headline).foregroundColor(accentPink)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Color.white.opacity(0.08)).cornerRadius(12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.top, 10)
     }
 
     @ViewBuilder
@@ -1897,6 +1939,10 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 6)
                 .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                if ADMIN_BUILD {
+                    BackupSettingsCard()
+                }
 
                 Text("线路名单来自 JM 官方域名分发，只包含官方域名，不使用任何第三方镜像。")
                     .font(.caption).foregroundColor(.secondary)

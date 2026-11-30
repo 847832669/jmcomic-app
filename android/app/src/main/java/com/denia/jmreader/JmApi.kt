@@ -1,6 +1,7 @@
 package com.denia.jmreader
 
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,9 +92,12 @@ object JmApi {
     suspend fun call(path: String, params: Map<String, String> = emptyMap()): JSONObject =
         request("GET", path, params, null)
 
-    /** Signed form POST. */
-    suspend fun callForm(path: String, form: Map<String, String>): JSONObject =
-        request("POST", path, emptyMap(), form)
+    /** Signed form POST. [retryable] is only for idempotent endpoints
+     *  (login, daily check-in): re-sending them after a lost response is a
+     *  no-op server-side. Toggle-style POSTs (favorite) must stay
+     *  single-attempt — a blind retry could execute the operation twice. */
+    suspend fun callForm(path: String, form: Map<String, String>, retryable: Boolean = false): JSONObject =
+        request("POST", path, emptyMap(), form, retryable = retryable)
 
     /** Signed GET for endpoints whose decrypted `data` is a bare JSON array
      *  (promote / latest / random_recommend — shapes verified live 2026-11-02). */
@@ -102,14 +106,27 @@ object JmApi {
         return d as? JSONArray ?: JSONArray()
     }
 
-    private suspend fun request(method: String, path: String, params: Map<String, String>, form: Map<String, String>?, skipBootstrap: Boolean = false, host: String? = null): JSONObject {
-        val d = requestData(method, path, params, form, skipBootstrap, host)
+    private suspend fun request(method: String, path: String, params: Map<String, String>, form: Map<String, String>?, skipBootstrap: Boolean = false, host: String? = null, retryable: Boolean = false): JSONObject {
+        val d = requestData(method, path, params, form, skipBootstrap, host, retryable)
         return d as? JSONObject ?: JSONObject()
     }
 
-    private suspend fun requestData(method: String, path: String, params: Map<String, String>, form: Map<String, String>?, skipBootstrap: Boolean = false, host: String? = null): Any {
+    private suspend fun requestData(method: String, path: String, params: Map<String, String>, form: Map<String, String>?, skipBootstrap: Boolean = false, host: String? = null, retryable: Boolean = false): Any {
         if (skipBootstrap) return executeOnce(method, path, params, form, host ?: apiHost)
         bootstrap()
+        // Toggle-style POSTs stay single-attempt: if the server accepted the
+        // request but the response was lost, retrying can execute the
+        // operation twice. GETs and idempotent POSTs (retryable) rotate
+        // hosts and retry — JM's edge cuts connections often enough that a
+        // single attempt silently kills check-in (regression report
+        // 2026-11-19: auto check-in "gone" on vc24, worked on vc22).
+        if (method == "POST" && !retryable) {
+            return try {
+                executeOnce(method, path, params, form)
+            } catch (e: java.io.IOException) {
+                throw ApiException("网络连接失败，请检查网络后重试")
+            }
+        }
         for (attempt in 0..2) {
             try {
                 return executeOnce(method, path, params, form)
@@ -147,7 +164,7 @@ object JmApi {
                 form?.forEach { (k, v) -> fb.add(k, v) }
                 builder.post(fb.build())
             }
-            val requestClient = if (method == "POST" && path == "comment") commentClient else client
+            val requestClient = if (method == "POST" && path !in setOf("login", "daily_chk")) commentClient else client
             requestClient.newCall(builder.build()).execute().use { resp ->
                 val body = resp.body?.string() ?: throw ApiException("空响应")
                 val env = JSONObject(body)
@@ -259,7 +276,7 @@ object JmApi {
     }?.let { "https://$imgHost/media/users/$it" }
 
     suspend fun login(username: String, password: String): JSONObject =
-        callForm("login", mapOf("username" to username, "password" to password))
+        callForm("login", mapOf("username" to username, "password" to password), retryable = true)
 
     data class Folder(val fid: String, val name: String)
 
@@ -275,6 +292,32 @@ object JmApi {
             }
         }
         return Triple(d.optInt("total"), parseAlbums(d.optJSONArray("list")), folders)
+    }
+
+    /** Refresh authoritative favorite state after a POST result becomes ambiguous.
+     * Null means the server state could not be determined. */
+    suspend fun favoriteState(aid: String): Boolean? {
+        return try {
+            val first = favorites(1)
+            val folders = first.third.ifEmpty { listOf(Folder("0", "默认收藏")) }
+            for (folder in folders) {
+                var page = 1
+                var total = 0
+                var pageSize = 0
+                do {
+                    val (count, items, _) = if (page == 1 && folder.fid == "0") first
+                        else favorites(page, folder.fid)
+                    total = count
+                    pageSize = items.size
+                    if (items.any { it.id == aid }) return true
+                    page++
+                } while (pageSize > 0 && page <= ((total + pageSize - 1) / pageSize).coerceAtLeast(1))
+            }
+            false
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            null
+        }
     }
 
     /** The favorite endpoint is a TOGGLE (verified live 2026-11-05): every
@@ -302,7 +345,7 @@ object JmApi {
 
     suspend fun daily(userId: String): JSONObject = call("daily", mapOf("user_id" to userId))
     suspend fun dailyCheck(userId: String, dailyId: String): JSONObject =
-        callForm("daily_chk", mapOf("user_id" to userId, "daily_id" to dailyId))
+        callForm("daily_chk", mapOf("user_id" to userId, "daily_id" to dailyId), retryable = true)
 
     // ---------- images ----------
     fun coverUrl(id: String) = "https://$imgHost/media/albums/${id}_3x4.jpg"
@@ -316,6 +359,24 @@ object JmApi {
             if (!resp.isSuccessful) throw ApiException("图片加载失败 ${resp.code}")
             resp.body?.bytes() ?: throw ApiException("图片为空")
         }
+    }
+
+    /** Fetch one reader page, rotating through the image-host pool: the
+     *  first host that answers wins and is promoted to the front of the
+     *  pool. Image hosts flap per ISP/region on direct connections, and
+     *  the single-host URL had no fallback (regression report 2026-11-19:
+     *  every image dead when the front host was unreachable). */
+    suspend fun fetchPhoto(chapterId: String, file: String): ByteArray {
+        var last: Exception? = null
+        for (h in Lines.orderedImgHosts()) {
+            try {
+                val b = fetchBytes("https://$h/media/photos/$chapterId/$file")
+                Lines.promoteImgHost(h)
+                return b
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { last = e }
+        }
+        throw last ?: ApiException("图片加载失败")
     }
 
     /** Raw JSON POST for our own worker endpoints (folder registry). */

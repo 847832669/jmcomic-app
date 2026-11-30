@@ -1,5 +1,7 @@
 package com.denia.jmreader
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -18,8 +20,13 @@ import org.json.JSONObject
 class CommunityPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Settings.init(this)
         val mode = intent.getStringExtra("mode") ?: "normal"
+        val isolated = object : ContextWrapper(this) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("community-fixture.$name", mode)
+        }
+        Settings.init(if (mode == "live") this else isolated)
+        if (mode in setOf("filtered", "all-filtered")) Settings.addCommentBlockedKeyword("fixture_ad")
         val source = FixtureCommunitySource(mode)
         val live = mode == "live"
         val albumId = if (live) "591677" else "fixture"
@@ -33,7 +40,7 @@ class CommunityPreviewActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().statusBarsPadding()) {
                             if (open) CommentsScreen(CommentsDest(albumId, "评论模块验证"), { open = false },
                                 isLoggedIn = !live && mode != "guest", onLogin = { open = false },
-                                source = if (live) JmCommunitySource else source)
+                                source = if (live) JmCommunitySource else source, username = "测试读者")
                             else Column(Modifier.fillMaxSize().padding(16.dp)) {
                                 Text("作品详情模块验证")
                                 AlbumDescription(if (mode == "empty") "" else
@@ -60,14 +67,14 @@ private class FixtureCommunitySource(private val mode: String) : CommunitySource
         delay(200)
         if (failLoad) { failLoad = false; error("离线网络故障，请重试") }
         if (failNextPage && page == 2) { failNextPage = false; error("下一页加载失败，请重试") }
-        val all = if (mode == "empty") posted else posted + (1..30).map {
+        val all = if (mode == "echo") emptyList<String>() else if (mode == "empty") posted else posted + (1..30).map {
             if ((mode == "filtered" && it <= 12) || mode == "all-filtered") "fixture_ad 广告评论 $it"
             else "测试评论 $it：<b>清晰文字</b> &amp; 中文换行<br>第二行"
         }
         return JmCommentPage.parse(JSONObject().put("total", all.size).put("list", JSONArray().apply {
             all.drop((page - 1) * 6).take(6).forEachIndexed { i, html ->
                 put(JSONObject().put("CID", "${(page - 1) * 6 + i}").put("username", "测试读者")
-                    .put("addtime", "2026-11-13").put("content", "<div>$html</div>"))
+                    .put("addtime", "Nov 29, 2026").put("content", "<div>$html</div>"))
             }
         }), page, if (page == 1) 6 else pageSize)
     }

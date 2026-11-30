@@ -2,6 +2,7 @@
     <application>
         <activity android:name=".GlassPreviewActivity" android:exported="true" />
         <activity android:name=".CommunityPreviewActivity" android:exported="true" />
-        <activity android:name=".ReadingPreviewActivity" android:exported="true" />
+        <activity android:name=".ReadingPreviewActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
     </application>
 </manifest>

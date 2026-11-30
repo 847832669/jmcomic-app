@@ -123,4 +123,30 @@ class CommunityModelsTest {
             catch (_: IllegalStateException) { }
         }
     }
+
+    @Test fun normalizesUpstreamEnglishAndUnixDatesWithoutDroppingExistingDates() {
+        assertEquals("2026-11-29", commentDate("Nov 29, 2026", ZoneOffset.UTC))
+        assertEquals("2026-11-13", commentDate("1794534613", ZoneOffset.UTC))
+        assertEquals("2026-11-13", commentDate("1794534613000", ZoneOffset.UTC))
+        assertEquals("2026-11-13 09:50:13", commentDate("2026-11-13 09:50:13"))
+        assertEquals("", commentDate("null"))
+    }
+
+    @Test fun ownCommentsRemainVisibleUntilServerCatchesUpWithoutDuplicates() {
+        val own = JmComment("local-1", "reader", "A &amp; B<br>第二行", "1794534613", "")
+        val other = JmComment("10", "other", "A &amp; B<br>第二行", "", "")
+        assertEquals(listOf(own, other), mergeOwnComments(listOf(own, own), listOf(other)))
+        val server = own.copy(id = "42", html = "<p>A &amp; B</p><p>第二行</p>")
+        assertEquals(listOf(server, other), mergeOwnComments(listOf(own), listOf(server, other)))
+    }
+
+    @Test fun ownCommentEchoesStillRespectKeywordBlockingAndThreadedReplies() {
+        val root = JmComment("1", "reader", "normal", "", "")
+        val reply = root.copy(id = "2", parentId = "1")
+        val echo = root.copy(id = "local-1", html = "buy now")
+        val merged = mergeOwnComments(listOf(echo), listOf(root, reply))
+        val visible = filterCommentThreadsByKeywords(threadComments(merged), listOf("BUY NOW"))
+        assertEquals(listOf("1"), visible.map { it.comment.id })
+        assertEquals("2", visible.single().replies.single().comment.id)
+    }
 }
