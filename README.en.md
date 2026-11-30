@@ -10,7 +10,9 @@
 
 > Unofficial client, not affiliated with JMComic. For study and personal use only. A JMComic account is required (register on the official site first); favourites and history sync with your account.
 
-This fork tracks upstream v2.33 (`83af750`). Android source version **2.33-glass.1** (versionCode **30**) keeps day/night themes, the QmDeve glass navigation bar, the six-mode native reader based on Venera interactions, local reading progress and browsing history, on-demand comments and keyword blocking. Download the tested APK from [v2.33-glass.1](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.1). See [Android merge notes](android/UPSTREAM_SYNC.md).
+This fork tracks upstream v2.33 (`83af750`). Android source version **2.33-glass.2** (versionCode **31**) keeps day/night themes, the QmDeve glass navigation bar, the six-mode native reader based on Venera interactions, local reading progress and browsing history, on-demand comments and keyword blocking. Download the tested APK from [v2.33-glass.2](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2). See [Android merge notes](android/UPSTREAM_SYNC.md).
+
+Version `2.33-glass.2` automatically switches API hosts when a chapter response contains no usable images. All 46 JVM tests pass; online images, chapter switching and reading progress were verified on a physical device.
 
 ## Why use it
 

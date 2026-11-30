@@ -1,10 +1,16 @@
 # 上游同步记录
 
+## 章节空图片线路修复（2026-11-30）
+
+Android `2.33-glass.2` / versionCode `31` 保留以下上游合并内容。真机确认自动选用的线路可能返回成功状态和空 `images`，现对章节数据进行校验并逐条切换官方线路，成功后复用可用线路；全部失败时显示可重试错误。此修复由在线阅读、章节预加载和下载共用。
+
+46 项 JVM 测试通过（新增 7 项线路回归测试）。BSN-AN00 使用安装包实际接口从故障线路的 0 张恢复至可用线路的 215 张，在线画面、185 页下一章及第 3 页续读通过；覆盖安装前后六个正式偏好文件校验一致。源码与已验证 APK 发布于 [v2.33-glass.2](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2)，附 SHA-256 校验。
+
 ## v2.33 合并（2026-11-30）
 
 合入 [denia-dev/jmcomic-app](https://github.com/denia-dev/jmcomic-app) 的 `1a64f99..83af7500efb620f7cf0fc069257401abf9fa92db`，共 31 个提交，覆盖 v2.31、v2.32、v2.33。Android 分支版本为 `2.33-glass.1` / versionCode `30`，targetSdk `35`，最低 API `26`。
 
-合并前先将本地未提交的 Venera 阅读器和文档保存为 `14fc932`，保留于 `backup/venera-reader-before-upstream-20261130`。合并来源为 `sync-upstream-20261130`；源码与经过真机验证的 APK 通过 [v2.33-glass.1](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.1) 一并发布。
+合并前先将本地未提交的 Venera 阅读器和文档保存为 `14fc932`，保留于 `backup/venera-reader-before-upstream-20261130`。合并来源为 `sync-upstream-20261130`；本次合并的源码与 APK 随后由 [v2.33-glass.2](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2) 修复版接替。
 
 ### 合入内容
 

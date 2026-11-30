@@ -11,7 +11,7 @@
 
 ## 当前分支
 
-本仓库是 [denia-dev/jmcomic-app](https://github.com/denia-dev/jmcomic-app) 的个人分支，已同步上游 **v2.33**（`83af750`）。当前 Android 源码版本为 **2.33-glass.1**（versionCode **30**），保留日夜主题、QmDeve 液态玻璃底栏、统一主题控件、作品描述、按需评论、评论关键词屏蔽、漫画续读、本地浏览历史，以及参考 Venera 原生适配的漫画阅读器；这些分支增强仅针对 Android。安装包见 [v2.33-glass.1 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.1)。
+本仓库是 [denia-dev/jmcomic-app](https://github.com/denia-dev/jmcomic-app) 的个人分支，已同步上游 **v2.33**（`83af750`）。当前 Android 源码版本为 **2.33-glass.2**（versionCode **31**），保留日夜主题、QmDeve 液态玻璃底栏、统一主题控件、作品描述、按需评论、评论关键词屏蔽、漫画续读、本地浏览历史，以及参考 Venera 原生适配的漫画阅读器；这些分支增强仅针对 Android。安装包见 [v2.33-glass.2 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2)。
 
 - [Android 安装、功能与构建说明](android/README.md)
 - [描述、评论接口与真机验证记录](android/COMMUNITY.md)
@@ -30,6 +30,8 @@
 - 个人页：收藏搜索与排序（最近 / 最早）、观看历史、阅读统计、个人资料（经验值 / 等级 / 金币）；设置（右上角齿轮）：线路设置（官方域名自动更新、测速与手动切换）、存储空间（缓存占用查看与清理）
 - iOS 26 原生液态玻璃界面；Android 底栏采用 QmDeve 液态玻璃组件，按钮、输入框、卡片和弹窗使用统一日夜主题
 
+本次 `2.33-glass.2` 修复部分线路返回成功状态但章节图片为空的问题，自动切换可用线路；已完成在线阅读、下一章及续读真机验证，46 项 JVM 测试通过。
+
 ## 上游 v2.33 同步
 
 - 合入 v2.31–v2.33 的 31 个上游提交，包括新图标、详情作品 ID 复制、收藏操作失败后的状态校准、图片线路回退及下载标题/元数据修复；Android 目标版本升级至 API 35。
@@ -44,7 +46,7 @@
 - 本地小说支持上下滚动、左右翻页、EPUB 插图、目录、字号与页数提示；书架与弹窗使用圆角主题表面及日夜配色。
 - 合入随机推荐池、同人推荐页轮换、屏蔽刷新和检查更新；更新检查使用本仓库并支持 `glass` 版本号。
 - iOS 源码同步书架、RAR 导入、猜你喜欢、问候语、小说沉浸阅读与批量删除；Android 导入格式以上述列表为准。iOS 需要 macOS / Xcode 验证。
-- 当前下载入口为本分支 `2.33-glass.1`，包含上述上游修复和分支增强。
+- 当前下载入口为本分支 `2.33-glass.2`，包含上述上游修复和分支增强。
 
 ## Android 分支增强
 
@@ -76,7 +78,7 @@
 
 ### Android
 
-系统要求 Android 8.0（API 26）及以上。在 [v2.33-glass.1 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.1) 下载 `JMReader-Android-v2.33-glass.1.apk` 安装，附带 `SHA256SUMS.txt` 校验文件。安装包为已通过真机验证的调试签名版本，同签名安装可覆盖更新；也可按 [Android 构建说明](android/README.md#构建) 自行构建。
+系统要求 Android 8.0（API 26）及以上。在 [v2.33-glass.2 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2) 下载 `JMReader-Android-v2.33-glass.2.apk` 安装，附带 `SHA256SUMS.txt` 校验文件。安装包为已通过真机验证的调试签名版本，同签名安装可覆盖更新；也可按 [Android 构建说明](android/README.md#构建) 自行构建。
 
 上游原版 APK 可在 [上游 Releases](https://github.com/denia-dev/jmcomic-app/releases) 下载。当前分支已在雷电模拟器与 BSN-AN00 真机验证，具体设备和测试范围见 [Android 说明](android/README.md#验证记录)。
 

@@ -1,6 +1,6 @@
 # Venera 阅读交互原生适配
 
-Android `2.30-glass.11` / versionCode `29`，2026-11-17。该阅读器随后随 `2.33-glass.1` 合并上游 v2.33，并一同发布源码和 Android APK。
+Android `2.30-glass.11` / versionCode `29`，2026-11-17。该阅读器随后随 `2.33-glass.1` 合并上游 v2.33，并一同发布源码和 Android APK。当前发布为 `2.33-glass.2` / versionCode `31`，补充空章节图片列表的自动线路回退，已验证真实在线图片、下一章与续读。
 
 ## 参考来源与实现方式
 
