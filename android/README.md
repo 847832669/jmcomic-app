@@ -1,10 +1,10 @@
 # JM Reader for Android
 
-JM Reader 的 Android 版本（Kotlin + Jetpack Compose），与 iOS 版使用同一数据源，在同一仓库维护。本分支当前源码版本为 **2.33-glass.1**（versionCode **30**），已同步上游 v2.33（`83af750`），保留本地 Venera 阅读器与各项定制；源码与安装包对应下方 `2.33-glass.1` 发布。
+JM Reader 的 Android 版本（Kotlin + Jetpack Compose），与 iOS 版使用同一数据源，在同一仓库维护。本分支当前源码版本为 **2.33-glass.2**（versionCode **31**），已同步上游 v2.33（`83af750`），保留本地 Venera 阅读器与各项定制；源码与安装包对应下方 `2.33-glass.2` 发布。
 
 ## 安装
 
-系统要求 Android 8.0（API 26）及以上。在 [v2.33-glass.1 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.1) 下载 `JMReader-Android-v2.33-glass.1.apk` 安装，附带 `SHA256SUMS.txt` 校验文件。该安装包为已覆盖安装到 BSN-AN00 真机验证的调试签名版本；也可按下方步骤自行构建。
+系统要求 Android 8.0（API 26）及以上。在 [v2.33-glass.2 Release](https://github.com/847832669/jmcomic-app/releases/tag/v2.33-glass.2) 下载 `JMReader-Android-v2.33-glass.2.apk` 安装，附带 `SHA256SUMS.txt` 校验文件。该安装包为已覆盖安装到 BSN-AN00 真机验证的调试签名版本；也可按下方步骤自行构建。
 
 [上游 Releases](https://github.com/denia-dev/jmcomic-app/releases) 提供上游原版安装包；本分支的主题、QmDeve 材质和评论增强以本仓库源码为准。覆盖安装要求签名一致，本地构建的签名配置见 `app/build.gradle.kts`。
 
@@ -85,6 +85,9 @@ gradle testDebugUnitTest assembleDebug
 底栏使用 [QmDeve/AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) 的真实组件和原版 AGSL，由 `:liquidglass` 源码模块提供。采样仅包含页面与磨砂底栏，图标及文字不参与光学采样；通过实际布局偏移同步原生 View、采样源和前景行。来源版本、MIT 许可证及兼容修正见 [组件库说明](liquidglass/NOTICE.md)。
 
 ## 验证记录
+
+`2.33-glass.2`：46 项 JVM 测试通过。BSN-AN00 真机确认章节接口返回空图片列表时自动切换线路，实际漫画图片、215 页章节、185 页下一章和退出后第 3 页续读正常；覆盖安装前后账号、阅读设置、历史和本地书架共六个偏好文件校验一致。
+
 
 `2.33-glass.1`：39 项 JVM 测试通过，BSN-AN00 真机覆盖安装后确认正式偏好文件未变。离线回归覆盖六模式阅读、进度恢复、音量/自动翻页、末尾续章、评论回显/日期/屏蔽/失败草稿、ID 复制和日夜底栏。范围与限制见 [上游同步记录](UPSTREAM_SYNC.md#v233-合并2026-11-30)。
 
