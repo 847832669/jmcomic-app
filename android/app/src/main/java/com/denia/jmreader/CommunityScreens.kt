@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -98,7 +99,7 @@ private fun CommentCard(comment: JmComment, depth: Int = 0) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(comment.username, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    if (comment.time.isNotBlank()) Text(comment.time, fontSize = 11.sp,
+                    if (comment.time.isNotBlank()) Text(commentDate(comment.time), fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -118,10 +119,14 @@ private fun CommentThreadCard(thread: JmCommentThread, depth: Int = 0) {
 
 @Composable
 fun CommentsScreen(dest: CommentsDest, onBack: () -> Unit, isLoggedIn: Boolean,
-                   onLogin: () -> Unit, source: CommunitySource = JmCommunitySource) {
+                   onLogin: () -> Unit, source: CommunitySource = JmCommunitySource, username: String = "我") {
+    val context = LocalContext.current
+    val persistEchoes = source === JmCommunitySource
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var comments by remember(dest.id) { mutableStateOf(emptyList<JmComment>()) }
+    var echoes by remember(dest.id, username) { mutableStateOf(
+        if (persistEchoes && isLoggedIn) OwnCommentStore.load(context, dest.id, username) else emptyList()) }
     var nextPage by remember(dest.id) { mutableIntStateOf(1) }
     var pageSize by remember(dest.id) { mutableIntStateOf(10) }
     var total by remember(dest.id) { mutableStateOf<Int?>(null) }
@@ -154,7 +159,7 @@ fun CommentsScreen(dest: CommentsDest, onBack: () -> Unit, isLoggedIn: Boolean,
 
     val visibleThreads by remember(dest.id) {
         derivedStateOf {
-            filterCommentThreadsByKeywords(threadComments(comments), Settings.commentBlockedKeywords)
+            filterCommentThreadsByKeywords(threadComments(mergeOwnComments(echoes, comments)), Settings.commentBlockedKeywords)
         }
     }
     LaunchedEffect(dest.id, reload) { load(1) }
@@ -171,8 +176,9 @@ fun CommentsScreen(dest: CommentsDest, onBack: () -> Unit, isLoggedIn: Boolean,
             if (page != null) load(page)
         }
     }
+    val displayTotal = total?.plus(mergeOwnComments(echoes, comments).size - comments.size)
     Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
-        TopBar("评论${total?.let { " · $it" } ?: ""}", onBack)
+        TopBar("评论${displayTotal?.let { " · $it" } ?: ""}", onBack)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dest.title.ifBlank { "作品评论" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f), fontSize = 13.sp)
@@ -190,7 +196,7 @@ fun CommentsScreen(dest: CommentsDest, onBack: () -> Unit, isLoggedIn: Boolean,
                         }
                     }
                     failure != null -> ErrorText(failure!!) { scope.launch { load(failedPage) } }
-                    loaded && comments.isEmpty() -> Text("暂无评论，来发表第一条吧")
+                    loaded && comments.isEmpty() && echoes.isEmpty() -> Text("暂无评论，来发表第一条吧")
                     loaded && visibleThreads.isEmpty() && comments.isNotEmpty() && hasMore -> Text(
                         "正在筛选并加载更多评论", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -215,7 +221,13 @@ fun CommentsScreen(dest: CommentsDest, onBack: () -> Unit, isLoggedIn: Boolean,
                             message = null
                             scope.launch {
                                 try {
-                                    message = source.send(dest.id, draft.trim())
+                                    val content = draft.trim()
+                                    message = source.send(dest.id, content)
+                                    val echo = JmComment("local-${java.util.UUID.randomUUID()}", username,
+                                        android.text.TextUtils.htmlEncode(content).replace("\n", "<br>"),
+                                        (System.currentTimeMillis() / 1000).toString(), "")
+                                    if (persistEchoes) OwnCommentStore.add(context, dest.id, username, echo)
+                                    echoes = (listOf(echo) + echoes).take(20)
                                     draft = ""
                                     reload++
                                 } catch (e: CancellationException) { throw e }

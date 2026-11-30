@@ -517,22 +517,8 @@ fun LocalReaderHost(dest: Dest, router: Router) {
 
 @Composable
 private fun LocalComicReaderScreen(book: LocalBook, router: Router) {
-    val start = LocalBooks.progressOf(book.id).coerceIn(0, maxOf(0, book.pageFiles.size - 1))
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
-    LaunchedEffect(book.id) {
-        snapshotFlow { listState.firstVisibleItemIndex }.collectLatest {
-            LocalBooks.recordProgress(book.id, it)
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(title = book.title) { router.pop() }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            items(book.pageFiles, key = { it }) { name ->
-                AsyncImage(model = File(LocalBooks.dirOf(book), name), contentDescription = null,
-                    contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
+    val source = remember(book.id) { LocalComicReaderSource(book) }
+    ReaderScreen(ReaderDest("local-${book.id}", book.title, "local-${book.id}"), router, source)
 }
 
 @Composable

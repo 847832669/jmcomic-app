@@ -3,6 +3,10 @@ package com.denia.jmreader
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
 
 data class JmComment(
     val id: String,
@@ -54,6 +58,48 @@ data class JmCommentPage(
 }
 
 data class JmCommentThread(val comment: JmComment, val replies: List<JmCommentThread>)
+
+/** Upstream v2.33 date formats, with existing ISO date/time values kept readable. */
+fun commentDate(value: String, zoneId: ZoneId = ZoneId.systemDefault()): String {
+    val raw = value.trim().takeUnless { it == "null" } ?: return ""
+    val timestamp = raw.toLongOrNull()
+    if (timestamp != null) return albumUpdateDate(raw, zoneId).orEmpty()
+    val english = DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("MMM d, uuuu")
+        .toFormatter(Locale.US)
+    return runCatching { LocalDate.parse(raw, english).toString() }.getOrElse { raw }
+}
+
+/** Plain content comparison for reconciling an acknowledged local post with the server list. */
+fun commentPlainText(html: String): String = html
+    .replace(Regex("(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>"), " ")
+    .replace(Regex("(?is)<img\\b[^>]*>"), "[图片]")
+    .replace(Regex("(?is)<(?:br\\b|/?(?:p|div|li)\\b)[^>]*>"), " ")
+    .replace(Regex("(?s)<[^>]*>"), "")
+    .replace(Regex("(?i)&(#x[0-9a-f]{1,6}|#\\d{1,7}|amp|lt|gt|quot|apos|nbsp);?")) { match ->
+        val entity = match.groupValues[1]
+        when {
+            entity.equals("amp", true) -> "&"
+            entity.equals("lt", true) -> "<"
+            entity.equals("gt", true) -> ">"
+            entity.equals("quot", true) -> "\""
+            entity.equals("apos", true) -> "'"
+            entity.equals("nbsp", true) -> " "
+            else -> {
+                val point = if (entity.startsWith("#x", true)) entity.drop(2).toIntOrNull(16)
+                    else entity.drop(1).toIntOrNull()
+                point?.takeIf { Character.isValidCodePoint(it) && it !in 0xD800..0xDFFF }
+                    ?.let(Character::toChars)?.concatToString() ?: " "
+            }
+        }
+    }.replace(Regex("\\s+"), " ").trim()
+
+fun mergeOwnComments(own: List<JmComment>, server: List<JmComment>): List<JmComment> {
+    val pending = own.distinctBy { it.stableKey }.filter { local ->
+        server.none { remote -> remote.stableKey == local.stableKey ||
+            (remote.username == local.username && commentPlainText(remote.html) == commentPlainText(local.html)) }
+    }
+    return pending + server
+}
 
 fun threadComments(comments: List<JmComment>): List<JmCommentThread> {
     class MutableThread(val comment: JmComment) {

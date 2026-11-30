@@ -93,8 +93,10 @@ fun JmApp(externalPdf: android.net.Uri? = null, onExternalPdfDone: () -> Unit = 
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().glassBackdrop(scene)) {
                     Box(Modifier.fillMaxSize().glassBackdrop(wallpaper)) { GlassWallpaper() }
-                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-                        Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                    val comicReader = router.stack.lastOrNull() is ReaderDest || router.stack.lastOrNull() is LocalComicDest
+                    Column(if (comicReader) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+                        Box(if (comicReader) Modifier.weight(1f).fillMaxWidth()
+                            else Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
                         when {
                             viewingExternal != null -> PdfViewerScreen(viewingExternal!!) { viewingExternal = null }
                             externalPdf != null -> ExternalPdfOpener(externalPdf,
@@ -122,7 +124,7 @@ fun JmApp(externalPdf: android.net.Uri? = null, onExternalPdfDone: () -> Unit = 
                                             onLogin = {
                                                 router.stack.clear()
                                                 scope.launch { pagerState.animateScrollToPage(2) }
-                                            })
+                                            }, username = account.username ?: "我")
                                         is ReaderDest -> ReaderScreen(top, router)
                                         BrowseHistoryDest -> BrowseHistoryScreen(router)
                                         is LocalComicDest, is LocalNovelDest -> LocalReaderHost(top, router)

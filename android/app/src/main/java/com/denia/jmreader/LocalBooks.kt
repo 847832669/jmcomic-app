@@ -84,6 +84,14 @@ object LocalBooks {
         book.coverFile?.let { File(dirOf(book), it) }?.takeIf { it.exists() }
 
     fun progressOf(bookId: String): Int = progress[bookId]?.first ?: 0
+    fun comicPositionOf(bookId: String): ComicPosition = ComicPosition(progressOf(bookId),
+        appCtx?.getSharedPreferences("jm.localbooks", Context.MODE_PRIVATE)?.getInt("offset.$bookId", 0) ?: 0)
+
+    fun recordComicPosition(bookId: String, position: ComicPosition) {
+        recordProgress(bookId, position.page)
+        appCtx?.getSharedPreferences("jm.localbooks", Context.MODE_PRIVATE)?.edit()
+            ?.putInt("offset.$bookId", position.offset.coerceAtLeast(0))?.apply()
+    }
     fun lastReadAt(bookId: String): Long = progress[bookId]?.second ?: 0L
 
     fun recordProgress(bookId: String, position: Int) {
@@ -126,6 +134,8 @@ object LocalBooks {
         dirOf(book).deleteRecursively()
         books = books.filter { it.id != book.id }
         progress.remove(book.id)
+        appCtx?.getSharedPreferences("jm.localbooks", Context.MODE_PRIVATE)?.edit()
+            ?.remove("offset.${book.id}")?.apply()
         saveManifest()
     }
 

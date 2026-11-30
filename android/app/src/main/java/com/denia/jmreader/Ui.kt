@@ -3,6 +3,7 @@ package com.denia.jmreader
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -29,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,10 +133,17 @@ class Router {
 // ---------- shared bits ----------
 @Composable
 fun CoverImage(id: String, modifier: Modifier = Modifier) {
+    // Walk the image-host pool on failure instead of dying with the front
+    // host; the host that answers gets promoted for every later image.
+    val hosts = remember(id) { Lines.orderedImgHosts().ifEmpty { listOf(JmApi.imgHost) } }
+    var idx by remember(id) { mutableStateOf(0) }
+    val host = hosts.getOrNull(idx) ?: JmApi.imgHost
     AsyncImage(
-        model = JmApi.coverUrl(id),
+        model = "https://$host/media/albums/${id}_3x4.jpg",
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        onSuccess = { Lines.promoteImgHost(host) },
+        onError = { if (idx < hosts.size - 1) idx++ },
         modifier = modifier
             .aspectRatio(3f / 4f)
             .clip(RoundedCornerShape(10.dp))
@@ -170,26 +180,58 @@ object DownloadManager {
     }
     val tasks = mutableStateListOf<Task>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Keep this fork's storage name; read the upstream name as an upgrade fallback.
+    private const val META_PREFS = "jm.downloads.meta"
+
+    private fun meta(context: Context): SharedPreferences =
+        context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+
+    private fun legacyMeta(context: Context) = context.getSharedPreferences("jm.downloadMeta", Context.MODE_PRIVATE)
+    private fun meta(context: Context, file: File): JSONObject = mergeDownloadMetadata(
+        meta(context).getString(file.name, null), legacyMeta(context).getString(file.name, null))
+
+    fun albumIdOf(context: Context, file: File): String = meta(context, file).optString("albumId")
+        .ifEmpty { file.nameWithoutExtension.substringBefore('_').takeIf { it.all(Char::isDigit) }.orEmpty() }
+
+    fun titleOf(context: Context, file: File): String =
+        meta(context, file).optString("title").ifEmpty { file.nameWithoutExtension.substringAfter('_', file.nameWithoutExtension) }
+
+    fun categoryOf(context: Context, file: File): String =
+        meta(context, file).optString("category")
+
+    fun saveMeta(context: Context, file: File, albumId: String, title: String) {
+        val obj = meta(context, file)
+        obj.put("albumId", albumId)
+        obj.put("title", title)
+        meta(context).edit().putString(file.name, obj.toString()).apply()
+    }
+
+    fun setCategory(context: Context, file: File, category: String) {
+        val obj = meta(context, file)
+        obj.put("category", category)
+        meta(context).edit().putString(file.name, obj.toString()).apply()
+    }
+
+    fun forgetMeta(context: Context, fileName: String) {
+        meta(context).edit().remove(fileName).apply()
+        legacyMeta(context).edit().remove(fileName).apply()
+    }
 
     fun dir(context: Context): File = File(context.filesDir, "Downloads").apply { mkdirs() }
     private fun stagingDir(context: Context, albumId: String): File =
         File(dir(context), ".staging-$albumId").apply { mkdirs() }
     private fun pageFile(stage: File, idx: Int) = File(stage, "%05d.jpg".format(idx))
 
-    fun files(context: Context): List<File> =
-        dir(context).listFiles { f -> f.isFile && (f.extension == "pdf" || f.extension == "cbz") }
+    fun files(context: Context): List<File> {
+        val result = dir(context).listFiles { f -> f.isFile && (f.extension == "pdf" || f.extension == "cbz") }
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
-
-    private fun metadata(context: Context) = context.getSharedPreferences("jm.downloads.meta", Context.MODE_PRIVATE)
-    private fun meta(context: Context, file: File): JSONObject =
-        runCatching { JSONObject(metadata(context).getString(file.name, "{}") ?: "{}") }.getOrDefault(JSONObject())
-
-    fun albumIdOf(context: Context, file: File): String = meta(context, file).optString("albumId")
-        .ifEmpty { file.nameWithoutExtension.substringBefore('_').takeIf { it.all(Char::isDigit) }.orEmpty() }
-    fun titleOf(context: Context, file: File): String = meta(context, file).optString("title")
-        .ifEmpty { file.nameWithoutExtension.substringAfter('_', file.nameWithoutExtension) }
-    fun categoryOf(context: Context, file: File): String = meta(context, file).optString("category")
-    fun forgetMeta(context: Context, fileName: String) { metadata(context).edit().remove(fileName).apply() }
+        val liveNames = result.mapTo(HashSet()) { it.name }
+        for (store in listOf(meta(context), legacyMeta(context))) {
+            val stale = store.all.keys.filter { it !in liveNames }
+            if (stale.isNotEmpty()) store.edit().also { edit -> stale.forEach(edit::remove) }.apply()
+        }
+        return result
+    }
 
     fun share(context: Context, file: File) {
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -267,7 +309,7 @@ object DownloadManager {
                                 while (!ok && attempt < 3) {
                                     attempt++
                                     try {
-                                        val bytes = JmApi.fetchBytes(JmApi.photoUrl(cid, f))
+                                        val bytes = JmApi.fetchPhoto(cid, f)
                                         val bmp = Descramble.decode(bytes, cid, f)
                                         out.outputStream().buffered().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                                         if (!bmp.isRecycled) bmp.recycle()
@@ -287,6 +329,7 @@ object DownloadManager {
                 // Stage 2: assemble the PDF one page at a time from disk, so a long book
                 // no longer sits in memory as raw bitmaps before anything is written.
                 val outFile = File(dir(appCtx), "${album.id}_${album.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40)}.pdf")
+                check(pages.isNotEmpty()) { "本作品没有可导出的页面" }
                 val doc = android.graphics.pdf.PdfDocument()
                 try {
                     for (idx in pages.indices) {
@@ -298,14 +341,21 @@ object DownloadManager {
                         doc.finishPage(page)
                         bmp.recycle()
                     }
-                    outFile.outputStream().buffered().use { doc.writeTo(it) }
+                    val output = android.util.AtomicFile(outFile)
+                    val stream = output.startWrite()
+                    try {
+                        doc.writeTo(stream)
+                        output.finishWrite(stream)
+                    } catch (e: Exception) {
+                        output.failWrite(stream)
+                        throw e
+                    }
                 } finally {
                     doc.close()
                 }
-                metadata(appCtx).edit().putString(outFile.name, JSONObject().apply {
-                    put("albumId", album.id); put("title", album.name)
-                    put("category", detail.optJSONObject("category")?.optString("title").orEmpty())
-                }.toString()).apply()
+                saveMeta(appCtx, outFile, album.id, album.name)
+                if (categoryOf(appCtx, outFile).isBlank())
+                    setCategory(appCtx, outFile, detail.optJSONObject("category")?.optString("title").orEmpty())
                 exportToDownloads(appCtx, outFile)
                 stage.deleteRecursively()
                 withContext(Dispatchers.Main) { task.state = State.DONE }
